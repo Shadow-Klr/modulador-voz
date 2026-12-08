@@ -1,0 +1,20 @@
+<Window x:Class="ModuladorVoz.App.Views.HotkeyDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Asignar atajo" Width="420" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False">
+    <StackPanel Margin="20">
+        <TextBlock x:Name="TitleText" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Margin="0,8,0,0" Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"
+                   Text="Pulsa la combinación de teclas que quieras usar (por ejemplo Ctrl+Alt+1 o F9)." />
+        <Border Margin="0,16" Padding="12" CornerRadius="8" Background="{StaticResource CardBrush}">
+            <TextBlock x:Name="KeysText" FontSize="22" HorizontalAlignment="Center" Text="…" />
+        </Border>
+        <TextBlock Foreground="{StaticResource MutedTextBrush}" TextWrapping="Wrap"
+                   Text="Esc: cancelar · Supr: quitar el atajo" />
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button Content="Quitar atajo" Click="OnClear" Margin="0,0,8,0" Focusable="False" />
+            <Button Content="Cancelar" Click="OnCancel" Focusable="False" />
+        </StackPanel>
+    </StackPanel>
+</Window>

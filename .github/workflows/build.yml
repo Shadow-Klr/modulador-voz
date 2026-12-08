@@ -1,0 +1,39 @@
+name: Compilar
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restaurar
+        run: dotnet restore ModuladorVoz.sln
+
+      - name: Compilar
+        run: dotnet build ModuladorVoz.sln -c Release --no-restore
+
+      - name: Pruebas
+        run: dotnet test tests/ModuladorVoz.Core.Tests -c Release --no-build --logger "trx;LogFileName=resultados.trx"
+
+      - name: Publicar ejecutable (win-x64, autocontenido)
+        run: >
+          dotnet publish src/ModuladorVoz.App -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+          -o publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ModuladorVoz-win-x64
+          path: publish/ModuladorVoz.exe
+          if-no-files-found: error
