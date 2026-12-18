@@ -86,3 +86,20 @@ jobs:
           name: ModuladorVoz-driver-PRUEBA-x64
           path: paquete
           if-no-files-found: error
+
+  entorno:
+    name: Entorno ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-2025-vs2026, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Consultar si admite drivers de prueba
+        shell: pwsh
+        run: |
+          $firma = (bcdedit /enum '{current}' | Select-String 'testsigning|nointegritychecks') -join '; '
+          $arranque = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control' SystemStartOptions).SystemStartOptions
+          $seguro = try { Confirm-SecureBootUEFI } catch { "no disponible: $_" }
+          $audio = (Get-Service Audiosrv, AudioEndpointBuilder -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)=$($_.Status)/$($_.StartType)" }) -join '; '
+          Write-Output "::notice title=Entorno::bcdedit: $firma%0AArranque: $arranque%0ASecure Boot: $seguro%0AAudio: $audio"
