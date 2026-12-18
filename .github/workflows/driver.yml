@@ -35,7 +35,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # El WDK de NuGet no trae stampinf.exe para x86: hace falta MSBuild de 64 bits.
       - uses: microsoft/setup-msbuild@v2
+        with:
+          msbuild-architecture: x64
 
       - name: Restaurar el WDK (NuGet)
         working-directory: driver
