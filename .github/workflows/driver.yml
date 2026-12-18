@@ -63,19 +63,24 @@ jobs:
       - name: Reunir el paquete
         shell: pwsh
         run: |
-          $sys = Get-ChildItem driver/Package -Recurse -Filter ModuladorVoz.sys | Select-Object -First 1
-          if (-not $sys) { throw 'No se ha generado ModuladorVoz.sys en el paquete' }
-          New-Item -ItemType Directory paquete | Out-Null
-          Copy-Item "$($sys.DirectoryName)/*" paquete
-          Get-ChildItem driver/Package -Recurse -Filter *.cer | Select-Object -First 1 | Copy-Item -Destination paquete
-          Copy-Item driver/LICENSE-MS-PL.txt paquete
-          foreach ($f in 'ModuladorVoz.sys', 'ModuladorVoz.inf', 'ModuladorVoz.cat') {
-            if (-not (Test-Path "paquete/$f")) { throw "Falta $f" }
+          # El paquete es la carpeta que contiene el catálogo junto al .sys y el .inf.
+          $cat = Get-ChildItem driver -Recurse -Filter *.cat |
+            Where-Object { $_.FullName -notmatch '\\packages\\' -and (Test-Path "$($_.DirectoryName)/ModuladorVoz.sys") -and (Test-Path "$($_.DirectoryName)/ModuladorVoz.inf") } |
+            Select-Object -First 1
+          if (-not $cat) {
+            $lista = Get-ChildItem driver -Recurse -Include *.sys, *.inf, *.cat, *.cer | Where-Object FullName -NotMatch '\\packages\\' | Resolve-Path -Relative
+            Write-Output "::error title=Paquete incompleto::$($lista -join '%0A')"
+            exit 1
           }
-          Get-ChildItem paquete | Format-Table Name, Length
-          Get-AuthenticodeSignature paquete/ModuladorVoz.sys, paquete/ModuladorVoz.cat | Format-List Path, Status, SignerCertificate
-          Get-Content paquete/ModuladorVoz.inf
-
+          New-Item -ItemType Directory paquete | Out-Null
+          Copy-Item "$($cat.DirectoryName)/*" paquete -Recurse
+          $cer = Get-ChildItem driver -Recurse -Filter *.cer | Where-Object FullName -NotMatch '\\packages\\' | Select-Object -First 1
+          if ($cer) { Copy-Item $cer paquete }
+          Copy-Item driver/LICENSE-MS-PL.txt paquete
+          $sys = Get-AuthenticodeSignature paquete/ModuladorVoz.sys
+          $inf = Get-Content paquete/ModuladorVoz.inf | Select-String 'DriverVer|KmdfLibraryVersion|^%MODULADORVOZ_SA|^%MfgName'
+          $resumen = @(Get-ChildItem paquete | ForEach-Object { "$($_.Name) $($_.Length)" }) + "Firma: $($sys.Status) $($sys.SignerCertificate.Subject)" + $inf
+          Write-Output "::notice title=Paquete del driver::$($resumen -join '%0A')"
       - uses: actions/upload-artifact@v4
         with:
           name: ModuladorVoz-driver-PRUEBA-x64
