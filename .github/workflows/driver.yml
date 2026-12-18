@@ -87,19 +87,71 @@ jobs:
           path: paquete
           if-no-files-found: error
 
-  entorno:
-    name: Entorno ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2022, windows-2025, windows-2025-vs2026, windows-11-arm]
-    runs-on: ${{ matrix.os }}
+  # Los equipos de GitHub son máquinas virtuales temporales que ya arrancan en
+  # modo prueba: aquí se instala el driver de verdad sin arriesgar ningún PC.
+  instalacion:
+    name: Instalar y probar el audio
+    needs: driver
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 20
     steps:
-      - name: Consultar si admite drivers de prueba
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ModuladorVoz-driver-PRUEBA-x64
+          path: paquete
+
+      - name: Compilar la prueba de audio
+        run: dotnet build driver/tests/LoopbackTest -c Release -o prueba
+
+      - name: Obtener devcon (WDK)
         shell: pwsh
         run: |
-          $firma = (bcdedit /enum '{current}' | Select-String 'testsigning|nointegritychecks') -join '; '
-          $arranque = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control' SystemStartOptions).SystemStartOptions
-          $seguro = try { Confirm-SecureBootUEFI } catch { "no disponible: $_" }
-          $audio = (Get-Service Audiosrv, AudioEndpointBuilder -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Name)=$($_.Status)/$($_.StartType)" }) -join '; '
-          Write-Output "::notice title=Entorno::bcdedit: $firma%0AArranque: $arranque%0ASecure Boot: $seguro%0AAudio: $audio"
+          [xml]$p = Get-Content driver/packages.config
+          $v = ($p.packages.package | Where-Object id -EQ 'Microsoft.Windows.WDK.x64').version
+          nuget install Microsoft.Windows.WDK.x64 -Version $v -DependencyVersion Ignore -OutputDirectory wdk
+          $d = Get-ChildItem wdk -Recurse -Filter devcon.exe | Where-Object FullName -Match '\\x64\\' | Select-Object -First 1
+          if (-not $d) { throw 'No se encuentra devcon.exe' }
+          Copy-Item $d devcon.exe
+
+      - name: Instalar el driver
+        shell: pwsh
+        run: |
+          certutil -addstore -f Root paquete/ModuladorVoz.cer
+          certutil -addstore -f TrustedPublisher paquete/ModuladorVoz.cer
+          # Comprobaciones estrictas de memoria del kernel, sin reiniciar.
+          verifier /volatile /adddriver ModuladorVoz.sys
+          Write-Output "verifier: $LASTEXITCODE"
+          $salida = ./devcon.exe install paquete/ModuladorVoz.inf 'ROOT\ModuladorVoz' 2>&1
+          $codigo = $LASTEXITCODE
+          $salida
+          $dev = Get-PnpDevice -FriendlyName 'ModuladorVoz' -ErrorAction SilentlyContinue | Select-Object -First 1
+          $resumen = "devcon=$codigo, estado=$($dev.Status), problema=$($dev.Problem)"
+          if ($codigo -ne 0 -or $dev.Status -ne 'OK') {
+            $log = Get-Content C:\Windows\INF\setupapi.dev.log -Tail 400 | Select-String '^!' | Select-Object -Last 15
+            Write-Output "::error title=Instalación del driver::$resumen%0A$(($salida + $log) -join '%0A')"
+            exit 1
+          }
+          Write-Output "::notice title=Instalación del driver::$resumen"
+
+      - name: Probar el audio
+        run: prueba\LoopbackTest.exe
+
+      - name: Desactivar, reactivar y volver a probar
+        shell: pwsh
+        run: |
+          foreach ($i in 1..5) {
+            ./devcon.exe disable 'ROOT\ModuladorVoz'
+            ./devcon.exe enable 'ROOT\ModuladorVoz'
+          }
+          prueba\LoopbackTest.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          verifier /query
+          ./devcon.exe remove 'ROOT\ModuladorVoz'
+          if ($LASTEXITCODE -ne 0) { Write-Output "::error title=Desinstalación::devcon=$LASTEXITCODE"; exit 1 }
+          exit 0
