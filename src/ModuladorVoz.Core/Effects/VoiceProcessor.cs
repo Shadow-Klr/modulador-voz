@@ -4,7 +4,7 @@ namespace ModuladorVoz.Core.Effects;
 
 /// <summary>
 /// Cadena completa de procesado de voz (mono). Orden:
-/// puerta de ruido → tono → graves → robot → distorsión → radio → eco → reverb → volumen → limitador.
+/// puerta de ruido → tono (o afinación) → graves → robot → distorsión → radio → radio táctica → eco → reverb → volumen → limitador.
 /// <para>
 /// Es seguro cambiar <see cref="Settings"/> desde otro hilo (la interfaz)
 /// mientras el hilo de audio llama a <see cref="Process"/>.
@@ -22,6 +22,8 @@ public sealed class VoiceProcessor
     private readonly Biquad _radioLow = new();
     private readonly Biquad _radioHigh2 = new();
     private readonly Biquad _radioLow2 = new();
+    private readonly TacticalRadio _tactical;
+    private readonly SingingVoice _singing;
     private readonly Echo _echo;
     private readonly Reverb _reverb;
     private readonly Limiter _limiter;
@@ -37,6 +39,8 @@ public sealed class VoiceProcessor
         _gate = new NoiseGate(sampleRate);
         _pitch = new PitchShifter(sampleRate);
         _robot = new Robot(sampleRate);
+        _tactical = new TacticalRadio(sampleRate);
+        _singing = new SingingVoice(sampleRate);
         _echo = new Echo(sampleRate);
         _reverb = new Reverb(sampleRate);
         _limiter = new Limiter(sampleRate);
@@ -77,7 +81,8 @@ public sealed class VoiceProcessor
 
         if (Enabled)
         {
-            if (Math.Abs(s.PitchSemitones) > 0.01) _pitch.Process(samples);
+            if (s.AutoTune) _singing.Process(samples);
+            else if (Math.Abs(s.PitchSemitones) > 0.01) _pitch.Process(samples);
             if (Math.Abs(s.BassDb) > 0.1) _bass.Process(samples);
             if (s.RobotMix > 0.001) _robot.Process(samples);
             if (s.DistortionDrive > 1.01) _distortion.Process(samples);
@@ -88,6 +93,7 @@ public sealed class VoiceProcessor
                 _radioLow.Process(samples);
                 _radioLow2.Process(samples);
             }
+            if (s.TacticalRadio > 0.001) _tactical.Process(samples);
             if (s.EchoMix > 0.001) _echo.Process(samples);
             if (s.ReverbMix > 0.001) _reverb.Process(samples);
         }
@@ -137,6 +143,13 @@ public sealed class VoiceProcessor
         {
             _radioHigh.Reset(); _radioHigh2.Reset(); _radioLow.Reset(); _radioLow2.Reset();
         }
+
+        _tactical.Mix = (float)Math.Clamp(s.TacticalRadio, 0, 1);
+        if (s.TacticalRadio <= 0.001) _tactical.Reset();
+
+        _singing.ShiftSemitones = Math.Clamp(s.PitchSemitones, -24, 24);
+        _singing.FormantRatio = PitchShifter.SemitonesToRatio(Math.Clamp(s.FormantSemitones, -6, 8));
+        if (!s.AutoTune) _singing.Reset();
 
         _echo.DelayMs = Math.Clamp(s.EchoDelayMs, 20, 1900);
         _echo.Feedback = (float)Math.Clamp(s.EchoFeedback, 0, 0.95);

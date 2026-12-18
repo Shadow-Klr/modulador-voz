@@ -301,6 +301,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double _robotFrequency = 70;
     [ObservableProperty] private double _distortion = 1;
     [ObservableProperty] private bool _radioFilter;
+    [ObservableProperty] private double _tacticalRadio;
+    [ObservableProperty] private bool _autoTune;
+    [ObservableProperty] private double _formant;
     [ObservableProperty] private double _echoMix;
     [ObservableProperty] private double _echoDelay = 300;
     [ObservableProperty] private double _echoFeedback = 0.4;
@@ -322,7 +325,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static readonly HashSet<string?> SliderProperties =
     [
         nameof(Pitch), nameof(Bass), nameof(RobotMix), nameof(RobotFrequency), nameof(Distortion),
-        nameof(RadioFilter), nameof(EchoMix), nameof(EchoDelay), nameof(EchoFeedback),
+        nameof(RadioFilter), nameof(TacticalRadio), nameof(AutoTune), nameof(Formant), nameof(EchoMix), nameof(EchoDelay), nameof(EchoFeedback),
         nameof(ReverbMix), nameof(ReverbRoom), nameof(OutputGain),
     ];
 
@@ -336,6 +339,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         RadioFilter = RadioFilter,
         RadioLowHz = 500,
         RadioHighHz = 2800,
+        TacticalRadio = TacticalRadio,
+        AutoTune = AutoTune,
+        FormantSemitones = Math.Round(Formant, 1),
         EchoMix = EchoMix,
         EchoDelayMs = EchoDelay,
         EchoFeedback = EchoFeedback,
@@ -355,6 +361,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             RobotFrequency = s.RobotFrequency;
             Distortion = s.DistortionDrive;
             RadioFilter = s.RadioFilter;
+            TacticalRadio = s.TacticalRadio;
+            AutoTune = s.AutoTune;
+            Formant = s.FormantSemitones;
             EchoMix = s.EchoMix;
             EchoDelay = s.EchoDelayMs;
             EchoFeedback = s.EchoFeedback;

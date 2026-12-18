@@ -172,6 +172,13 @@
 
                             <CheckBox Content="Filtro de radio / teléfono" IsChecked="{Binding RadioFilter}" Margin="0,8,0,0" />
 
+                            <TextBlock Style="{StaticResource FieldLabel}"><Run Text="Radio táctica:" /> <Run Text="{Binding TacticalRadio, Mode=OneWay, StringFormat={}{0:P0}}" /></TextBlock>
+                            <Slider Minimum="0" Maximum="1" Value="{Binding TacticalRadio}" Style="{StaticResource SliderRow}" />
+
+                            <CheckBox Content="Afinar la voz a notas (cantante virtual)" IsChecked="{Binding AutoTune}" Margin="0,8,0,0" />
+                            <TextBlock Style="{StaticResource FieldLabel}"><Run Text="Timbre al afinar:" /> <Run Text="{Binding Formant, Mode=OneWay, StringFormat={}{0:0.#}}" /></TextBlock>
+                            <Slider Minimum="-6" Maximum="8" Value="{Binding Formant}" Style="{StaticResource SliderRow}" />
+
                             <TextBlock Style="{StaticResource FieldLabel}"><Run Text="Eco:" /> <Run Text="{Binding EchoMix, Mode=OneWay, StringFormat={}{0:P0}}" /></TextBlock>
                             <Slider Minimum="0" Maximum="1" Value="{Binding EchoMix}" Style="{StaticResource SliderRow}" />
                             <Grid>

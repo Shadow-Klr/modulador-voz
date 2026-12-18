@@ -25,6 +25,17 @@ jobs:
       - name: Pruebas
         run: dotnet test tests/ModuladorVoz.Core.Tests -c Release --no-build --logger "trx;LogFileName=resultados.trx"
 
+      - name: Mostrar pruebas fallidas
+        if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem tests -Recurse -Filter resultados.trx | ForEach-Object {
+            ([xml](Get-Content $_ -Raw)).TestRun.Results.UnitTestResult | Where-Object outcome -eq 'Failed' | ForEach-Object {
+              $m = "$($_.Output.ErrorInfo.Message)" -replace '\s+', ' '
+              "::error title=$($_.testName -replace '[,:]', ' ')::$m"
+            }
+          }
+
       - name: Publicar ejecutable (win-x64, autocontenido)
         run: >
           dotnet publish src/ModuladorVoz.App -c Release -r win-x64 --self-contained

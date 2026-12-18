@@ -33,6 +33,15 @@ public sealed record EffectSettings
     /// <summary>Corte superior del filtro de radio en Hz.</summary>
     public double RadioHighHz { get; init; } = 3000;
 
+    /// <summary>Radio táctica (clic, estática y compresión) 0..1.</summary>
+    public double TacticalRadio { get; init; }
+
+    /// <summary>Afinar la voz a notas musicales, como una cantante sintética.</summary>
+    public bool AutoTune { get; init; }
+
+    /// <summary>Timbre en semitonos cuando <see cref="AutoTune"/> está activo (-6..+8).</summary>
+    public double FormantSemitones { get; init; }
+
     /// <summary>Cantidad de eco 0..1.</summary>
     public double EchoMix { get; init; }
 

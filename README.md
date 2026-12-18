@@ -11,7 +11,7 @@ puedes elegir en Discord, juegos, OBS o cualquier programa.
 ## Funciones
 
 - **Efectos de voz en tiempo real**: Normal, Grave, Agudo, Robot, Eco, Radio,
-  Demonio, Ardilla, Reverb y Distorsión.
+  Antiterrorista, Cantante virtual, Demonio, Ardilla, Reverb y Distorsión.
 - **Efecto personalizado** con deslizadores (tono, graves, robot, distorsión,
   filtro de radio, eco, reverb y volumen) y **presets guardables**.
 - **Soundboard**: elige una carpeta con `.mp3`, `.wav` u `.ogg` y cada archivo
