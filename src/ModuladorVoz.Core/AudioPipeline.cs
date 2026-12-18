@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using ModuladorVoz.Core.Dsp;
 using ModuladorVoz.Core.Effects;
 using ModuladorVoz.Core.Soundboard;
 using NAudio.Wave;
@@ -20,12 +21,13 @@ public sealed class AudioPipeline : ISampleProvider
     /// <summary>Frecuencia de trabajo interna.</summary>
     public const int EngineSampleRate = 48000;
 
-    /// <summary>Latencia máxima que se permite acumular en el búfer del micro antes de descartar audio.</summary>
-    private static readonly TimeSpan MaxInputBacklog = TimeSpan.FromMilliseconds(80);
+    private const int ResamplerReserve = 64;
 
     private readonly BufferedWaveProvider? _input;
     private readonly ISampleProvider? _voiceSource;
     private readonly BufferedWaveProvider _monitorBuffer;
+    private readonly JitterBuffer _jitter = new(EngineSampleRate);
+    private float[] _incoming = [];
     private float[] _voice = [];
     private float[] _sounds = [];
     private float[] _monitor = [];
@@ -107,9 +109,8 @@ public sealed class AudioPipeline : ISampleProvider
         // Voz
         if (_voiceSource is not null && _input is not null)
         {
-            TrimInputBacklog();
-            int got = _voiceSource.Read(voice);
-            if (got < n) voice[got..].Clear();
+            PullInput();
+            _jitter.Read(voice);
             Processor.Process(voice);
             if (MicMuted) voice.Clear();
         }
@@ -143,19 +144,20 @@ public sealed class AudioPipeline : ISampleProvider
         return n;
     }
 
-    private void TrimInputBacklog()
+    /// <summary>Pasa todo lo que ha llegado del micro (ya en mono y a 48 kHz) al colchón.</summary>
+    private void PullInput()
     {
-        // Si la salida va algo más lenta que el micro, el búfer crece y con él
-        // la latencia. Descartamos lo antiguo para mantener la voz "en directo".
         var input = _input!;
-        if (input.BufferedDuration <= MaxInputBacklog) return;
-        int keep = input.WaveFormat.ConvertLatencyToByteSize(30);
-        int discard = input.BufferedBytes - keep;
-        discard -= discard % input.WaveFormat.BlockAlign;
-        if (discard <= 0) return;
-        var tmp = System.Buffers.ArrayPool<byte>.Shared.Rent(discard);
-        input.Read(tmp.AsSpan(0, discard));
-        System.Buffers.ArrayPool<byte>.Shared.Return(tmp);
+        int rate = input.WaveFormat.SampleRate;
+        long frames = input.BufferedBytes / input.WaveFormat.BlockAlign;
+        // El remuestreador pide algo más de lo que entrega: se dejan unas
+        // muestras de reserva para que nunca rellene con ceros.
+        if (rate != EngineSampleRate) frames -= ResamplerReserve;
+        int available = (int)(frames * EngineSampleRate / rate);
+        if (available <= 0) return;
+        EnsureCapacity(ref _incoming, available);
+        int got = _voiceSource!.Read(_incoming.AsSpan(0, available));
+        _jitter.Write(_incoming.AsSpan(0, got));
     }
 
     private static WaveFormat Normalize(WaveFormat f)

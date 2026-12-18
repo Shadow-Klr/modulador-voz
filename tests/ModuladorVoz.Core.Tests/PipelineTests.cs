@@ -14,8 +14,8 @@ public class PipelineTests
         var pipe = new AudioPipeline(input) { MonitorActive = true, MonitorVoice = true };
         pipe.Processor.NoiseGateDb = -80;
 
-        // 20 ms de un tono estéreo
-        var frames = Signal.Sine(300, 44100, 882, 0.5f);
+        // 60 ms de un tono estéreo (el colchón guarda 20 ms antes de empezar a sonar)
+        var frames = Signal.Sine(300, 44100, 2646, 0.5f);
         var interleaved = frames.SelectMany(x => new[] { x, x }).ToArray();
         pipe.AddInput(MemoryMarshal.AsBytes(interleaved.AsSpan()));
 

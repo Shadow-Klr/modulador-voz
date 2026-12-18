@@ -24,6 +24,7 @@ public sealed class VoiceProcessor
     private readonly Biquad _radioLow2 = new();
     private readonly Echo _echo;
     private readonly Reverb _reverb;
+    private readonly Limiter _limiter;
 
     private volatile EffectSettings _settings = EffectSettings.Neutral;
     private EffectSettings? _applied;
@@ -38,6 +39,7 @@ public sealed class VoiceProcessor
         _robot = new Robot(sampleRate);
         _echo = new Echo(sampleRate);
         _reverb = new Reverb(sampleRate);
+        _limiter = new Limiter(sampleRate);
     }
 
     public int SampleRate => _sampleRate;
@@ -90,15 +92,18 @@ public sealed class VoiceProcessor
             if (s.ReverbMix > 0.001) _reverb.Process(samples);
         }
 
-        // Volumen con rampa (evita chasquidos) + limitador suave.
+        // Volumen con rampa (evita chasquidos) + limitador, que baja el volumen de
+        // los picos en vez de recortarlos. SoftLimit queda como red de seguridad.
         float target = Enabled ? _gain : 1f;
         float step = (target - _currentGain) / Math.Max(1, samples.Length);
         for (int i = 0; i < samples.Length; i++)
         {
             _currentGain += step;
-            samples[i] = SoftLimit(samples[i] * _currentGain);
+            samples[i] *= _currentGain;
         }
         _currentGain = target;
+        _limiter.Process(samples);
+        for (int i = 0; i < samples.Length; i++) samples[i] = SoftLimit(samples[i]);
     }
 
     /// <summary>Limitador suave: lineal hasta 0.8 y curva tanh por encima, nunca supera 1.</summary>
