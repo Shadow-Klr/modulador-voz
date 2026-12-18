@@ -44,10 +44,18 @@ jobs:
       # 0xA00000B = Windows 11 21H2 (10.0.22000), la versión mínima del INF.
       - name: Compilar
         working-directory: driver
-        run: >
-          msbuild ModuladorVozDriver.sln -t:Rebuild -m -clp:Verbosity=minimal
-          -p:Configuration=Release -p:Platform=x64
-          -p:TargetVersion=Windows10 -p:_NT_TARGET_VERSION=0xA00000B
+        shell: pwsh
+        run: |
+          msbuild ModuladorVozDriver.sln -t:Rebuild -m -clp:Verbosity=minimal `
+            -flp:"errorsonly;logfile=errores.log;encoding=utf-8" `
+            -p:Configuration=Release -p:Platform=x64 `
+            -p:TargetVersion=Windows10 -p:_NT_TARGET_VERSION=0xA00000B
+          if ($LASTEXITCODE -ne 0) {
+            # Una sola anotación con todos los errores, visible sin abrir el registro.
+            $lineas = Get-Content errores.log | Where-Object { $_.Trim() } | Select-Object -Unique -First 40
+            Write-Output "::error title=Errores de compilación::$($lineas -join '%0A')"
+            exit 1
+          }
 
       - name: Reunir el paquete
         shell: pwsh

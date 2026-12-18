@@ -1,50 +1,61 @@
 # Driver de micrófono virtual «ModuladorVoz»
 
-Este documento describe el driver de audio propio que hará aparecer
-**«Micrófono ModuladorVoz»** en Windows. Se entrega por fases para que la
-aplicación se pueda usar y probar desde el principio.
+Driver de audio en modo kernel (PortCls / WaveRT) que crea **dos dispositivos
+unidos por dentro**:
 
-## Qué hace
-
-Un driver de audio en modo kernel (PortCls / WaveRT) que crea **dos
-dispositivos unidos por dentro**:
-
-| Dispositivo | Tipo | Quién lo usa |
+| Dispositivo en Windows | Tipo | Quién lo usa |
 |---|---|---|
-| Altavoz ModuladorVoz | Salida (render) | La app escribe aquí la voz con efectos + sonidos |
-| Micrófono ModuladorVoz | Entrada (capture) | Discord, juegos, OBS… lo eligen como micrófono |
+| Altavoces (ModuladorVoz) | Salida | La app escribe aquí la voz con efectos y los sonidos |
+| Micrófono (ModuladorVoz) | Entrada | Discord, juegos, OBS… lo eligen como micrófono |
 
-Por dentro, el flujo de salida copia el audio a un **búfer circular** en
-memoria del kernel y el flujo de entrada lo lee de ese mismo búfer (si está
-vacío, entrega silencio). La app detecta automáticamente el dispositivo porque
-su nombre contiene «ModuladorVoz».
+La app detecta el dispositivo porque su nombre contiene «ModuladorVoz».
 
-## Base: SysVAD de Microsoft
+> **Estado: sin probar.** Todavía no se ha instalado en ningún equipo. Un fallo
+> en un driver de kernel puede provocar pantallazos azules: pruébalo primero en
+> una máquina virtual.
 
-Partimos de [SysVAD](https://github.com/microsoft/Windows-driver-samples/tree/main/audio/sysvad)
-(ejemplo oficial de Microsoft, licencia MS-PL, que permite modificarlo y
-redistribuirlo). Cambios previstos:
+## Cómo está hecho
 
-1. Quitar todo lo que no necesitamos (Bluetooth, USB, altavoces múltiples,
-   APO de ejemplo, offload…) y dejar **un endpoint de salida y uno de entrada**
-   (`TabletAudioSample` es el punto de partida más sencillo).
-2. Renombrar dispositivo, GUIDs, nombres de endpoint e INF a «ModuladorVoz».
-3. En `CMiniportWaveRTStream`: en el render, `WriteBytes` copia al búfer
-   circular compartido en lugar de descartar el audio; en la captura,
-   `ReadBytes` lee de ese búfer en lugar de generar un tono sinusoidal.
-4. Formatos: 48 kHz, estéreo, 16 y 24 bits (los dos lados con el mismo
-   formato por defecto, para no tener que convertir dentro del kernel).
-5. Control de deriva: si el búfer se llena (nadie está leyendo el micrófono)
-   se descarta lo más antiguo; si se vacía, se rellena con silencio.
+Es una adaptación de
+[simpleaudiosample](https://github.com/microsoft/Windows-driver-samples/tree/main/audio/simpleaudiosample),
+la versión reducida de SysVAD de Microsoft (licencia MS-PL, ver
+[`LICENSE-MS-PL.txt`](LICENSE-MS-PL.txt)). Cambios principales:
+
+- `src/Main/AudioRing.h`: búfer circular entre salida y entrada. Acumula un
+  pequeño colchón antes de entregar audio, descarta lo más antiguo si nadie lee
+  el micrófono y rellena con silencio si falta audio.
+- `src/Main/Loopback.cpp`: instancia única del búfer, protegida con un spin lock.
+- `src/Main/minwavertstream.cpp`: la salida escribe en el búfer y la entrada lee
+  de él, en lugar de guardar en un archivo y generar un tono.
+- Formato único en los dos lados: 48 kHz, 16 bits, estéreo.
+- Sin controles de volumen por hardware: Windows aplica volumen y silencio.
+- El contenido protegido (DRM) llega al micrófono como silencio.
+
+Requiere Windows 11 (21H2 o posterior), x64.
 
 ## Fases
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 1 | Aplicación completa. Puede enviar el audio a cualquier salida. Este documento y scripts de modo prueba. | ✅ Hecho |
-| 2 | Fork reducido de SysVAD con nombres propios en `driver/src`, compilado en GitHub Actions con el WDK. | Pendiente |
-| 3 | Búfer circular render → captura. Pruebas en una máquina virtual en modo prueba (test signing). | Pendiente |
-| 4 | Firma para publicar e instalador único (app + driver). | Pendiente (requiere certificado EV) |
+| 1 | Aplicación completa y scripts de modo prueba | Hecho |
+| 2 | Driver con nombres propios, compilado en GitHub Actions | En curso |
+| 3 | Pruebas en una máquina virtual en modo prueba e instalación con script | Pendiente |
+| 4 | Firma para publicar e instalador único (app y driver) | Pendiente (requiere certificado EV) |
+
+## Compilar
+
+GitHub Actions lo compila en cada cambio (**Actions → Compilar driver**) y
+publica el artefacto `ModuladorVoz-driver-PRUEBA-x64`.
+
+Para compilarlo en un PC hacen falta Visual Studio con «Desarrollo para el
+escritorio con C++» y los paquetes del WDK. Desde la carpeta `driver`:
+
+```powershell
+nuget restore packages.config -PackagesDirectory packages
+msbuild ModuladorVozDriver.sln -p:Configuration=Release -p:Platform=x64 -p:_NT_TARGET_VERSION=0xA00000B
+```
+
+Las pruebas del búfer están en `tests/AudioRingTests.cpp` y no necesitan el WDK.
 
 ## Firma: lo que hay que saber
 
@@ -52,28 +63,19 @@ Windows 10/11 de 64 bits **solo carga drivers de kernel firmados por
 Microsoft**. Hay dos caminos:
 
 - **Desarrollo (gratis)**: activar el *modo prueba* de Windows y firmar con un
-  certificado de prueba propio. Aparece una marca de agua «Modo de prueba» en
-  el escritorio. Ideal en una máquina virtual. Algunos juegos con antitrampas
-  (Vanguard, FACEIT, etc.) **no arrancan en modo prueba**.
+  certificado de prueba. Exige desactivar Secure Boot, muestra la marca de agua
+  «Modo de prueba» y reduce la protección del equipo. Algunos juegos con
+  antitrampas (Vanguard, FACEIT, etc.) **no arrancan en modo prueba**.
 - **Publicación**: certificado de firma de código **EV** (≈300 €/año), cuenta
   en el *Partner Center* de Microsoft (Hardware Dev Center) y firma por
   *attestation*: se sube el paquete del driver y Microsoft lo devuelve firmado.
 
-## Requisitos para compilar el driver (fase 2 en adelante)
-
-- Visual Studio 2022 con «Desarrollo para el escritorio con C++».
-- Windows SDK y **WDK** de la misma versión (por ejemplo 10.0.26100).
-- Recomendado: una máquina virtual (Hyper-V o VirtualBox) con Windows 11 para
-  instalar el driver en modo prueba sin arriesgar tu PC principal.
+Con BitLocker activado, guarda la clave de recuperación y suspende BitLocker
+antes de cambiar Secure Boot.
 
 ## Scripts
 
-Ejecutar en PowerShell **como administrador**:
-
 | Script | Para qué |
 |---|---|
-| `scripts\obtener-sysvad.ps1` | Descarga solo la carpeta `audio/sysvad` del repositorio de ejemplos de Microsoft a `driver\sysvad-upstream` (ignorada por git) para estudiarla o empezar la fase 2. |
-| `scripts\modo-prueba.ps1 -Activar` / `-Desactivar` | Activa o desactiva el modo prueba de Windows (pide reiniciar). Desactiva Secure Boot antes si tu PC lo exige. |
-
-Los scripts de instalación del driver (`pnputil` / `devcon`) se añadirán en la
-fase 3, junto con el propio driver.
+| `scripts\obtener-sysvad.ps1` | Descarga SysVAD a `driver\sysvad-upstream` (ignorada por git) como referencia. |
+| `scripts\modo-prueba.ps1 -Activar` / `-Desactivar` | Activa o desactiva el modo prueba de Windows (como administrador; pide reiniciar). |
