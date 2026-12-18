@@ -139,6 +139,20 @@ jobs:
           }
           Write-Output "::notice title=Instalación del driver::$resumen"
 
+      # Solo en este equipo temporal: sin esto Windows deniega la grabación.
+      - name: Permitir el micrófono a las aplicaciones
+        shell: pwsh
+        run: |
+          foreach ($raiz in 'HKLM:', 'HKCU:') {
+            foreach ($sub in 'microphone', 'microphone\NonPackaged') {
+              $k = "$raiz\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\$sub"
+              New-Item $k -Force | Out-Null
+              Set-ItemProperty $k Value Allow
+            }
+          }
+          $k = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy'
+          New-Item $k -Force | Out-Null
+          Set-ItemProperty $k LetAppsAccessMicrophone 1 -Type DWord
       - name: Probar el audio
         run: prueba\LoopbackTest.exe
 
