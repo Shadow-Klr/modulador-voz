@@ -7,3 +7,5 @@ TestResults/
 publish/
 artifacts/
 driver/sysvad-upstream/
+driver/packages/
+driver/**/x64/

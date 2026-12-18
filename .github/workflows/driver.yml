@@ -1,0 +1,72 @@
+name: Compilar driver
+
+on:
+  push:
+    branches: [main, 'claude/driver-**']
+    paths:
+      - 'driver/**'
+      - '.github/workflows/driver.yml'
+  pull_request:
+    paths:
+      - 'driver/**'
+      - '.github/workflows/driver.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: Pruebas del búfer
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compilar y ejecutar
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl /nologo /W4 /WX /EHsc /fsanitize=address /Zi driver\tests\AudioRingTests.cpp /Fe:AudioRingTests.exe || exit /b 1
+          AudioRingTests.exe
+
+  driver:
+    name: Driver x64
+    runs-on: windows-2025-vs2026
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Restaurar el WDK (NuGet)
+        working-directory: driver
+        run: nuget restore packages.config -PackagesDirectory packages
+
+      # 0xA00000B = Windows 11 21H2 (10.0.22000), la versión mínima del INF.
+      - name: Compilar
+        working-directory: driver
+        run: >
+          msbuild ModuladorVozDriver.sln -t:Rebuild -m -clp:Verbosity=minimal
+          -p:Configuration=Release -p:Platform=x64
+          -p:TargetVersion=Windows10 -p:_NT_TARGET_VERSION=0xA00000B
+
+      - name: Reunir el paquete
+        shell: pwsh
+        run: |
+          $sys = Get-ChildItem driver/Package -Recurse -Filter ModuladorVoz.sys | Select-Object -First 1
+          if (-not $sys) { throw 'No se ha generado ModuladorVoz.sys en el paquete' }
+          New-Item -ItemType Directory paquete | Out-Null
+          Copy-Item "$($sys.DirectoryName)/*" paquete
+          Get-ChildItem driver/Package -Recurse -Filter *.cer | Select-Object -First 1 | Copy-Item -Destination paquete
+          Copy-Item driver/LICENSE-MS-PL.txt paquete
+          foreach ($f in 'ModuladorVoz.sys', 'ModuladorVoz.inf', 'ModuladorVoz.cat') {
+            if (-not (Test-Path "paquete/$f")) { throw "Falta $f" }
+          }
+          Get-ChildItem paquete | Format-Table Name, Length
+          Get-AuthenticodeSignature paquete/ModuladorVoz.sys, paquete/ModuladorVoz.cat | Format-List Path, Status, SignerCertificate
+          Get-Content paquete/ModuladorVoz.inf
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ModuladorVoz-driver-PRUEBA-x64
+          path: paquete
+          if-no-files-found: error
