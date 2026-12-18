@@ -10,9 +10,9 @@ unidos por dentro**:
 
 La app detecta el dispositivo porque su nombre contiene «ModuladorVoz».
 
-> **Estado: sin probar.** Todavía no se ha instalado en ningún equipo. Un fallo
-> en un driver de kernel puede provocar pantallazos azules: pruébalo primero en
-> una máquina virtual.
+> **Estado: probado solo en máquinas virtuales de GitHub** (Windows Server 2025).
+> Allí se instala, y un tono reproducido en el altavoz llega sin cortes al
+> micrófono. Falta probarlo en un PC real con Windows 11 y con juegos.
 
 ## Cómo está hecho
 
@@ -38,9 +38,10 @@ Requiere Windows 11 (21H2 o posterior), x64.
 | Fase | Contenido | Estado |
 |---|---|---|
 | 1 | Aplicación completa y scripts de modo prueba | Hecho |
-| 2 | Driver con nombres propios, compilado en GitHub Actions | En curso |
-| 3 | Pruebas en una máquina virtual en modo prueba e instalación con script | Pendiente |
-| 4 | Firma para publicar e instalador único (app y driver) | Pendiente (requiere certificado EV) |
+| 2 | Driver con nombres propios, compilado en GitHub Actions | Hecho |
+| 3 | Pruebas automáticas en una máquina virtual en modo prueba | Hecho |
+| 4 | Prueba en un PC real e instalación con script | Pendiente |
+| 5 | Firma para publicar e instalador único (app y driver) | Pendiente (requiere certificado EV) |
 
 ## Compilar
 
@@ -55,7 +56,11 @@ nuget restore packages.config -PackagesDirectory packages
 msbuild ModuladorVozDriver.sln -p:Configuration=Release -p:Platform=x64 -p:_NT_TARGET_VERSION=0xA00000B
 ```
 
-Las pruebas del búfer están en `tests/AudioRingTests.cpp` y no necesitan el WDK.
+Pruebas:
+
+- `tests/AudioRingTests.cpp`: el búfer circular, sin driver ni WDK.
+- `tests/LoopbackTest`: con el driver instalado, reproduce un tono en el altavoz
+  y lo analiza en el micrófono. GitHub Actions la ejecuta en cada cambio.
 
 ## Firma: lo que hay que saber
 
